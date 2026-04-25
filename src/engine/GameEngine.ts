@@ -114,14 +114,51 @@ export class GameEngine {
     this.centerMap()
   }
 
+  private safeRemoveContainer(container: PIXI.Container) {
+    for (let i = container.children.length - 1; i >= 0; i--) {
+      const child = container.children[i]
+      this.safeRemoveChild(child)
+    }
+    container.removeChildren()
+  }
+
+  private safeRemoveChild(child: PIXI.DisplayObject) {
+    try {
+      if (child instanceof PIXI.Container) {
+        for (let i = child.children.length - 1; i >= 0; i--) {
+          this.safeRemoveChild(child.children[i])
+        }
+      }
+      
+      if ('eventMode' in child) {
+        (child as any).eventMode = 'none'
+      }
+      if ('interactive' in child) {
+        (child as any).interactive = false
+      }
+      if ('removeAllListeners' in child) {
+        (child as any).removeAllListeners()
+      }
+      if ('destroy' in child && typeof (child as any).destroy === 'function') {
+        try {
+          (child as any).destroy({ children: true, texture: false })
+        } catch (e) {
+          // 忽略销毁错误
+        }
+      }
+    } catch (e) {
+      // 忽略安全移除时的错误
+    }
+  }
+
   private clearContainers() {
-    this.mapContainer.removeChildren()
-    this.pathContainer.removeChildren()
-    this.buildableContainer.removeChildren()
-    this.turretContainer.removeChildren()
-    this.monsterContainer.removeChildren()
-    this.bulletContainer.removeChildren()
-    this.uiContainer.removeChildren()
+    this.safeRemoveContainer(this.mapContainer)
+    this.safeRemoveContainer(this.pathContainer)
+    this.safeRemoveContainer(this.buildableContainer)
+    this.safeRemoveContainer(this.turretContainer)
+    this.safeRemoveContainer(this.monsterContainer)
+    this.safeRemoveContainer(this.bulletContainer)
+    this.safeRemoveContainer(this.uiContainer)
   }
 
   private renderMap(level: Level) {
@@ -204,6 +241,14 @@ export class GameEngine {
     this.pathContainer.addChild(carrot)
   }
 
+  private isDisplayObjectValid(obj: PIXI.DisplayObject): boolean {
+    try {
+      return !!(obj && obj.parent && !('destroyed' in obj && (obj as any).destroyed))
+    } catch {
+      return false
+    }
+  }
+
   private renderBuildablePositions(level: Level) {
     level.buildablePositions.forEach(pos => {
       const tile = new PIXI.Graphics()
@@ -217,38 +262,53 @@ export class GameEngine {
       )
       tile.endFill()
       
-      tile.interactive = true
-      tile.buttonMode = true
+      ;(tile as any).eventMode = 'static'
+      ;(tile as any).cursor = 'pointer'
       
       tile.on('pointerover', () => {
-        tile.clear()
-        tile.beginFill(0x4CAF50, 0.3)
-        tile.lineStyle(2, 0x4CAF50, 0.8)
-        tile.drawRect(
-          pos.x * this.tileSize + 4,
-          pos.y * this.tileSize + 4,
-          this.tileSize - 8,
-          this.tileSize - 8
-        )
-        tile.endFill()
+        try {
+          if (!this.isDisplayObjectValid(tile)) return
+          tile.clear()
+          tile.beginFill(0x4CAF50, 0.3)
+          tile.lineStyle(2, 0x4CAF50, 0.8)
+          tile.drawRect(
+            pos.x * this.tileSize + 4,
+            pos.y * this.tileSize + 4,
+            this.tileSize - 8,
+            this.tileSize - 8
+          )
+          tile.endFill()
+        } catch (e) {
+          // 忽略事件回调中的错误
+        }
       })
       
       tile.on('pointerout', () => {
-        tile.clear()
-        tile.beginFill(0xFFFFFF, 0.1)
-        tile.lineStyle(2, 0xFFFFFF, 0.3)
-        tile.drawRect(
-          pos.x * this.tileSize + 4,
-          pos.y * this.tileSize + 4,
-          this.tileSize - 8,
-          this.tileSize - 8
-        )
-        tile.endFill()
+        try {
+          if (!this.isDisplayObjectValid(tile)) return
+          tile.clear()
+          tile.beginFill(0xFFFFFF, 0.1)
+          tile.lineStyle(2, 0xFFFFFF, 0.3)
+          tile.drawRect(
+            pos.x * this.tileSize + 4,
+            pos.y * this.tileSize + 4,
+            this.tileSize - 8,
+            this.tileSize - 8
+          )
+          tile.endFill()
+        } catch (e) {
+          // 忽略事件回调中的错误
+        }
       })
       
       tile.on('pointerdown', () => {
-        if (this.onPlaceTurretCallback) {
-          this.onPlaceTurretCallback(pos)
+        try {
+          if (!this.isDisplayObjectValid(tile)) return
+          if (this.onPlaceTurretCallback) {
+            this.onPlaceTurretCallback(pos)
+          }
+        } catch (e) {
+          // 忽略事件回调中的错误
         }
       })
       
@@ -257,7 +317,7 @@ export class GameEngine {
   }
 
   renderTurrets(turrets: Turret[]) {
-    this.turretContainer.removeChildren()
+    this.safeRemoveContainer(this.turretContainer)
     
     turrets.forEach(turret => {
       this.renderTurret(turret)
@@ -274,8 +334,8 @@ export class GameEngine {
     const container = new PIXI.Container()
     container.x = turret.position.x * this.tileSize + this.tileSize / 2
     container.y = turret.position.y * this.tileSize + this.tileSize / 2
-    container.interactive = true
-    container.buttonMode = true
+    ;(container as any).eventMode = 'static'
+    ;(container as any).cursor = 'pointer'
     
     const base = new PIXI.Graphics()
     base.beginFill(color)
@@ -316,8 +376,13 @@ export class GameEngine {
     }
     
     container.on('pointerdown', () => {
-      if (this.onSelectTurretCallback) {
-        this.onSelectTurretCallback(turret)
+      try {
+        if (!this.isDisplayObjectValid(container)) return
+        if (this.onSelectTurretCallback) {
+          this.onSelectTurretCallback(turret)
+        }
+      } catch (e) {
+        // 忽略事件回调中的错误
       }
     })
     
@@ -325,7 +390,7 @@ export class GameEngine {
   }
 
   renderMonsters(monsters: Monster[]) {
-    this.monsterContainer.removeChildren()
+    this.safeRemoveContainer(this.monsterContainer)
     
     monsters.forEach(monster => {
       this.renderMonster(monster)
@@ -435,9 +500,21 @@ export class GameEngine {
       const distance = Math.sqrt(dx * dx + dy * dy)
       
       if (distance < bullet.speed * deltaTime) {
-        this.gameStore.damageMonster(bullet.targetMonster, bullet.damage)
+        try {
+          this.gameStore.damageMonster(bullet.targetMonster, bullet.damage)
+        } catch (e) {
+          // 忽略伤害计算中的错误
+        }
         
-        this.bulletContainer.removeChild(bullet.graphics)
+        try {
+          if (bullet.graphics.parent) {
+            this.safeRemoveChild(bullet.graphics)
+            this.bulletContainer.removeChild(bullet.graphics)
+          }
+        } catch (e) {
+          // 忽略移除时的错误
+        }
+        
         this.bullets.splice(i, 1)
       } else {
         const vx = (dx / distance) * bullet.speed * deltaTime
@@ -445,8 +522,14 @@ export class GameEngine {
         
         bullet.x += vx
         bullet.y += vy
-        bullet.graphics.x = bullet.x
-        bullet.graphics.y = bullet.y
+        try {
+          if (bullet.graphics) {
+            bullet.graphics.x = bullet.x
+            bullet.graphics.y = bullet.y
+          }
+        } catch (e) {
+          // 忽略更新时的错误
+        }
       }
     }
   }
@@ -626,9 +709,29 @@ export class GameEngine {
   }
 
   destroy() {
-    this.app.ticker.remove(this.update.bind(this))
-    this.app.destroy(true)
-    window.removeEventListener('resize', this.onResize.bind(this))
+    try {
+      this.app.ticker.remove(this.update.bind(this))
+    } catch (e) {
+      // 忽略 ticker 移除错误
+    }
+    
+    try {
+      this.clearContainers()
+    } catch (e) {
+      // 忽略容器清除错误
+    }
+    
+    try {
+      window.removeEventListener('resize', this.onResize.bind(this))
+    } catch (e) {
+      // 忽略事件监听移除错误
+    }
+    
+    try {
+      this.app.destroy(true)
+    } catch (e) {
+      // 忽略应用销毁错误
+    }
   }
 }
 
